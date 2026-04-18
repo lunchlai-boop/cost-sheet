@@ -1,0 +1,333 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>成本表工具</title>
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: -apple-system, BlinkMacSystemFont, 'Helvetica Neue', sans-serif; background: #f5f5f0; color: #1a1a1a; min-height: 100vh; }
+.wrap { padding: 1rem; max-width: 600px; margin: 0 auto; padding-bottom: 2rem; }
+h1 { font-size: 18px; font-weight: 500; margin: 1rem 0 1.25rem; color: #1a1a1a; }
+.section { background: #fff; border: 0.5px solid #ddd; border-radius: 12px; padding: 1rem 1.25rem; margin-bottom: 1rem; }
+.section-title { font-size: 11px; font-weight: 500; color: #888; margin-bottom: 12px; text-transform: uppercase; letter-spacing: 0.07em; }
+label { font-size: 12px; color: #666; display: block; margin-bottom: 3px; }
+input, select, textarea {
+  font-family: inherit; font-size: 14px; width: 100%;
+  padding: 8px 10px; border: 0.5px solid #ccc; border-radius: 8px;
+  background: #fafafa; color: #1a1a1a; outline: none;
+}
+input:focus, select:focus, textarea:focus { border-color: #888; background: #fff; }
+textarea { resize: vertical; min-height: 56px; }
+.field-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 8px; }
+.field-row.full { grid-template-columns: 1fr; }
+.date-wrap { display: grid; grid-template-columns: 1fr auto 1fr; gap: 4px; align-items: end; }
+.date-sep { display: flex; align-items: center; justify-content: center; font-size: 13px; color: #888; padding-bottom: 8px; }
+.items-table { width: 100%; border-collapse: collapse; }
+.items-table th { font-size: 11px; color: #888; text-align: left; padding: 4px 6px; border-bottom: 0.5px solid #e5e5e5; font-weight: 500; }
+.items-table td { padding: 6px; vertical-align: top; }
+.items-table tr:not(:last-child) td { border-bottom: 0.5px solid #f0f0f0; }
+.tax-btn { font-size: 11px; padding: 3px 8px; border: 0.5px solid #ccc; border-radius: 6px; cursor: pointer; background: transparent; color: #888; font-family: inherit; }
+.tax-btn.active-tax { background: #fff0f0; color: #c0392b; border-color: #f5c6c6; }
+.tax-btn.active-notax { background: #f0faf4; color: #27ae60; border-color: #b7e4c7; }
+.del-btn { font-size: 18px; color: #bbb; border: none; background: none; cursor: pointer; padding: 2px 6px; line-height: 1; }
+.del-btn:hover { color: #e74c3c; }
+.add-btn { font-size: 13px; padding: 8px 14px; border: 0.5px solid #ccc; border-radius: 8px; background: transparent; color: #444; cursor: pointer; width: 100%; font-family: inherit; margin-top: 8px; }
+.add-btn:hover { background: #f5f5f5; }
+.quote-row { display: grid; grid-template-columns: 1fr auto; gap: 8px; align-items: end; margin-bottom: 12px; }
+.toggle-group { display: flex; border: 0.5px solid #ccc; border-radius: 8px; overflow: hidden; }
+.toggle-group button { flex: 1; padding: 8px 12px; font-size: 12px; border: none; background: transparent; color: #888; cursor: pointer; font-family: inherit; white-space: nowrap; }
+.toggle-group button.active { background: #f0f0f0; color: #1a1a1a; font-weight: 500; }
+.summary-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.metric { background: #f7f7f5; border-radius: 8px; padding: 10px 12px; }
+.metric label { font-size: 11px; color: #888; margin-bottom: 4px; }
+.metric .val { font-size: 18px; font-weight: 500; color: #1a1a1a; }
+.metric .val.good { color: #27ae60; }
+.metric .val.warn { color: #c0392b; }
+.profit-bar { height: 6px; background: #eee; border-radius: 3px; margin: 4px 0 10px; overflow: hidden; }
+.profit-fill { height: 100%; border-radius: 3px; transition: width 0.3s, background 0.3s; }
+.export-btn { width: 100%; padding: 13px; font-size: 15px; font-weight: 500; border: none; border-radius: 12px; background: #1a1a1a; color: #fff; cursor: pointer; font-family: inherit; }
+.export-btn:hover { background: #333; }
+.item-num { font-size: 11px; color: #aaa; min-width: 18px; padding-top: 10px; text-align: center; }
+.hint { font-size: 11px; color: #aaa; text-align: center; margin-top: 8px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>成本表</h1>
+
+  <div class="section">
+    <div class="section-title">專案資訊</div>
+    <div class="field-row full" style="margin-bottom:8px">
+      <div><label>專案名稱</label><input id="proj-name" type="text" placeholder="e.g. 頑童台中演唱會舞蹈演出"></div>
+    </div>
+    <div style="margin-bottom:8px">
+      <label>日期</label>
+      <div class="date-wrap">
+        <div><input id="date-start" type="date"></div>
+        <div class="date-sep">～</div>
+        <div><input id="date-end" type="date"></div>
+      </div>
+    </div>
+    <div class="field-row">
+      <div><label>承辦人</label><input id="proj-owner" type="text" placeholder="姓名"></div>
+      <div><label>委託單位</label><input id="proj-client" type="text" placeholder="e.g. 本色音樂"></div>
+    </div>
+    <div class="field-row full">
+      <div><label>工作編號（選填）</label><input id="proj-code" type="text" placeholder=""></div>
+    </div>
+  </div>
+
+  <div class="section">
+    <div class="section-title">成本項目</div>
+    <table class="items-table">
+      <thead><tr>
+        <th style="width:24px">#</th>
+        <th>項目／內容</th>
+        <th style="width:100px">金額</th>
+        <th style="width:64px">稅</th>
+        <th style="width:28px"></th>
+      </tr></thead>
+      <tbody id="items-body"></tbody>
+    </table>
+    <button class="add-btn" onclick="addItem()">＋ 新增項目</button>
+  </div>
+
+  <div class="section">
+    <div class="section-title">報價與利潤</div>
+    <div class="quote-row">
+      <div><label>報價總額</label><input id="quote" type="number" placeholder="0" oninput="calc()"></div>
+      <div>
+        <label style="visibility:hidden">稅</label>
+        <div class="toggle-group">
+          <button id="q-tax-yes" class="active" onclick="setQuoteTax(true)">含稅</button>
+          <button id="q-tax-no" onclick="setQuoteTax(false)">未稅</button>
+        </div>
+      </div>
+    </div>
+    <div class="profit-bar"><div class="profit-fill" id="profit-fill" style="width:0%"></div></div>
+    <div class="summary-grid">
+      <div class="metric"><label>總成本（含稅）</label><div class="val" id="s-cost">$0</div></div>
+      <div class="metric"><label>獲利金額</label><div class="val" id="s-profit">—</div></div>
+      <div class="metric"><label>利潤率</label><div class="val" id="s-rate">—</div></div>
+      <div class="metric"><label>距離30%利潤尚有</label><div class="val" id="s-gap">—</div></div>
+    </div>
+  </div>
+
+  <div class="section">
+    <div class="section-title">備註</div>
+    <textarea id="note" placeholder="付款日期、其他說明..."></textarea>
+  </div>
+
+  <button class="export-btn" onclick="exportXLSX()">⬇ 下載 Excel (.xlsx)</button>
+  <p class="hint">空白金額欄可在 Excel 補填，總計會自動重新計算</p>
+</div>
+
+<script>
+let items = [];
+let idCount = 0;
+let quoteTaxed = true;
+
+function setQuoteTax(val) {
+  quoteTaxed = val;
+  document.getElementById('q-tax-yes').className = val ? 'active' : '';
+  document.getElementById('q-tax-no').className = val ? '' : 'active';
+  calc();
+}
+
+function getDateRange() {
+  const s = document.getElementById('date-start').value;
+  const e = document.getElementById('date-end').value;
+  const fmt = d => d ? d.replace(/-/g, '.') : '';
+  if (s && e) return fmt(s) + '～' + fmt(e);
+  if (s) return fmt(s);
+  return '';
+}
+
+function addItem(proj, content, amount, isTaxed) {
+  proj = proj || ''; content = content || ''; amount = amount || ''; isTaxed = isTaxed !== false;
+  const id = ++idCount;
+  items.push({ id, proj, content, amount, isTaxed });
+  renderItems();
+  calc();
+}
+
+function removeItem(id) {
+  items = items.filter(i => i.id !== id);
+  renderItems();
+  calc();
+}
+
+function toggleTax(id) {
+  const item = items.find(i => i.id === id);
+  if (item) { item.isTaxed = !item.isTaxed; renderItems(); calc(); }
+}
+
+function updateItem(id, key, val) {
+  const item = items.find(i => i.id === id);
+  if (item) { item[key] = val; calc(); }
+}
+
+function esc(s) {
+  return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+function renderItems() {
+  const tbody = document.getElementById('items-body');
+  tbody.innerHTML = '';
+  items.forEach((item, idx) => {
+    const tr = document.createElement('tr');
+    tr.innerHTML =
+      '<td class="item-num">' + (idx+1) + '</td>' +
+      '<td>' +
+        '<input type="text" placeholder="項目" value="' + esc(item.proj) + '" oninput="updateItem(' + item.id + ',\'proj\',this.value)" style="margin-bottom:4px">' +
+        '<textarea placeholder="內容說明" rows="2" oninput="updateItem(' + item.id + ',\'content\',this.value)" style="min-height:40px;font-size:13px">' + esc(item.content) + '</textarea>' +
+      '</td>' +
+      '<td>' +
+        '<input type="number" placeholder="0" value="' + esc(item.amount) + '" oninput="updateItem(' + item.id + ',\'amount\',this.value)" style="margin-bottom:4px">' +
+        '<button class="tax-btn ' + (item.isTaxed ? 'active-tax' : 'active-notax') + '" onclick="toggleTax(' + item.id + ')">' +
+          (item.isTaxed ? '含稅' : '未稅×1.05') +
+        '</button>' +
+      '</td>' +
+      '<td><button class="del-btn" onclick="removeItem(' + item.id + ')">×</button></td>';
+    tbody.appendChild(tr);
+  });
+}
+
+function fmt(n) { return '＄' + Math.round(n).toLocaleString(); }
+
+function getQuoteInclTax() {
+  const raw = parseFloat(document.getElementById('quote').value) || 0;
+  return quoteTaxed ? raw : raw * 1.05;
+}
+
+function calc() {
+  let total = 0;
+  items.forEach(item => {
+    const raw = parseFloat(item.amount) || 0;
+    total += item.isTaxed ? raw : raw * 1.05;
+  });
+  const quoteRaw = parseFloat(document.getElementById('quote').value) || 0;
+  const quote = getQuoteInclTax();
+  const hasQuote = quoteRaw > 0;
+  const profit = quote - total;
+  const rate = hasQuote ? profit / quote * 100 : null;
+  const gap = hasQuote ? profit - quote * 0.3 : null;
+
+  document.getElementById('s-cost').textContent = fmt(total);
+
+  const pEl = document.getElementById('s-profit');
+  pEl.textContent = hasQuote ? fmt(profit) : '—';
+  pEl.className = 'val' + (hasQuote ? (profit >= 0 ? ' good' : ' warn') : '');
+
+  const rEl = document.getElementById('s-rate');
+  rEl.textContent = rate !== null ? rate.toFixed(1) + '%' : '—';
+  rEl.className = 'val' + (rate !== null ? (rate >= 30 ? ' good' : ' warn') : '');
+
+  const gEl = document.getElementById('s-gap');
+  if (gap === null) { gEl.textContent = '—'; gEl.className = 'val'; }
+  else if (gap >= 0) { gEl.textContent = fmt(gap); gEl.className = 'val good'; }
+  else { gEl.textContent = fmt(-gap); gEl.className = 'val warn'; }
+
+  const fillPct = rate !== null ? Math.max(0, Math.min(100, rate)) : 0;
+  const fill = document.getElementById('profit-fill');
+  fill.style.width = fillPct + '%';
+  fill.style.background = (rate !== null && rate >= 30) ? '#27ae60' : '#e74c3c';
+}
+
+function getTaxedAmount(item) {
+  const raw = parseFloat(item.amount) || 0;
+  return item.isTaxed ? raw : raw * 1.05;
+}
+
+function exportXLSX() {
+  const projName = document.getElementById('proj-name').value || '成本表';
+  const date = getDateRange();
+  const owner = document.getElementById('proj-owner').value;
+  const code = document.getElementById('proj-code').value;
+  const client = document.getElementById('proj-client').value;
+  const quoteRaw = parseFloat(document.getElementById('quote').value) || 0;
+  const quote = getQuoteInclTax();
+  const quoteTaxLabel = quoteTaxed ? '（含稅）' : '（未稅 ' + quoteRaw + ' × 1.05）';
+  const note = document.getElementById('note').value;
+
+  // 固定的區塊：rows 1-7（aoa index 0-6）
+  // Row 1: 標題, Row 2: 日期/承辦人, Row 3: 工作編號
+  // Row 4: 專案名稱, Row 5: 委託單位, Row 6: 空白, Row 7: 欄位標題
+  // Items 從 Row 8 開始（aoa index 7）
+  const ITEM_START_ROW = 8;
+  const ITEM_END_ROW = ITEM_START_ROW + items.length - 1;
+
+  // 先把 aoa 建好到 items 結束，再算後面的列號
+  const aoa = [];
+  aoa.push(['', '', '成本表']);                                    // row 1
+  aoa.push(['日期：' + date, '', '承辦人：' + owner]);             // row 2
+  aoa.push(['工作編號：', code]);                                   // row 3
+  aoa.push(['專案名稱：', projName]);                               // row 4
+  aoa.push(['委託單位：', client]);                                 // row 5
+  aoa.push([]);                                                     // row 6
+  aoa.push(['項次','項目','內容','成本（含稅）','廠商','發票(會計填)','廠商付款日(會計填)','備註']); // row 7
+
+  // items（row 8 開始）
+  items.forEach((item, idx) => {
+    const taxed = getTaxedAmount(item);
+    const taxNote = item.isTaxed ? '（含稅）' : '（未稅 × 1.05）';
+    const amountVal = item.amount !== '' ? Math.round(taxed) : '';
+    aoa.push([idx + 1, item.proj, item.content, amountVal, '', '', '', taxNote]);
+  });
+
+  // 空一列
+  aoa.push([]);
+
+  // 匯總標題列：aoa.length + 1 就是下一列的 Excel row 號
+  aoa.push(['', '', '報價總額' + quoteTaxLabel, '總成本（含稅）', '獲利金額', '利潤比%', '客戶付款日']);
+
+  // 匯總數值列 — 在 push 之前先算好這列的 Excel row 號
+  // 此時 aoa.length = (7固定列) + (items數量) + (1空列) + (1標題列) = items.length + 9
+  // 下一列（數值列）的 Excel row = aoa.length + 1
+  const SUM_ROW = aoa.length + 1;
+  const cQ = 'C' + SUM_ROW;  // 報價儲存格
+  const cC = 'D' + SUM_ROW;  // 總成本儲存格
+  const cP = 'E' + SUM_ROW;  // 獲利儲存格
+  const cR = 'F' + SUM_ROW;  // 利潤率儲存格
+  const costRange = 'D' + ITEM_START_ROW + ':D' + ITEM_END_ROW;
+
+  aoa.push([
+    '',
+    '',
+    quote || 0,                                               // C: 報價（可在 Excel 直接修改）
+    { f: 'SUM(' + costRange + ')' },                          // D: 總成本
+    { f: cQ + '-' + cC },                                     // E: 獲利
+    { f: 'IF(' + cQ + '>0,' + cP + '/' + cQ + ',0)' },       // F: 利潤率
+    ''
+  ]);
+
+  // 空一列再放距離30%
+  aoa.push([]);
+  aoa.push([
+    '', '',
+    '距離30%利潤尚有',
+    { f: 'IF(' + cQ + '>0,ABS(' + cP + '-' + cQ + '*0.3),"")' },
+    { f: 'IF(' + cQ + '>0,IF(' + cR + '>=0.3,"已超過30%","尚未達到30%"),"")' }
+  ]);
+
+  if (note) aoa.push(['備註：', note]);
+
+  const ws = XLSX.utils.aoa_to_sheet(aoa);
+  ws['!cols'] = [{wch:6},{wch:18},{wch:40},{wch:14},{wch:12},{wch:14},{wch:16},{wch:24}];
+
+  // 利潤率百分比格式
+  const rateCell = XLSX.utils.encode_cell({ r: SUM_ROW - 1, c: 5 });
+  if (ws[rateCell]) ws[rateCell].z = '0.0%';
+
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, '成本表');
+  XLSX.writeFile(wb, projName + '_成本表.xlsx');
+}
+
+addItem();
+calc();
+</script>
+</body>
+</html>
